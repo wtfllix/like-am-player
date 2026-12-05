@@ -12,7 +12,7 @@ import type { CoverArtworkTemplateId, coverArtworkTemplates } from "../lib/cover
 
 const MAX_LYRIC_OFFSET_MS = 10000;
 type SettingsSection = "playback" | "assets";
-type WorkspaceModule = "project" | "assets" | "lyrics" | "layout" | "cover" | "save";
+type WorkspaceModule = "assets" | "lyrics" | "layout" | "cover";
 
 interface SettingsPanelProps {
   activeModule: WorkspaceModule | null;
@@ -29,8 +29,7 @@ interface SettingsPanelProps {
   lyricFontPresetId: string;
   lyricFontScale: number;
   lyricOffsetMs: number;
-  onBackToSetup: () => void;
-  onCreateProject: () => void;
+  onResetToDemo: () => void;
   onChangeLayoutMode: (mode: LayoutMode) => void;
   onChangeLyricDensity: (density: LyricDensity) => void;
   onChangeLyricFontPreset: (presetId: string) => void;
@@ -38,13 +37,11 @@ interface SettingsPanelProps {
   onChangeCoverArtworkTemplate: (templateId: CoverArtworkTemplateId) => void;
   onChangeTitleFontPreset: (presetId: string) => void;
   onDownloadCoverArtwork: () => void;
-  onExportProject: () => Promise<void>;
   onCustomLyricFontFileChange: (file: File | null) => void;
   onCustomTitleFontFileChange: (file: File | null) => void;
   onGenerateCoverArtwork: () => void;
   onChangeLyricOffset: (offsetMs: number) => void;
   onClose: () => void;
-  onLoadProjectFile: (file: File) => Promise<void>;
   onReplaceAudioFile: (file: File) => void;
   onReplaceCoverFile: (file: File) => void;
   onReplaceLyricFile: (file: File) => Promise<void>;
@@ -53,9 +50,6 @@ interface SettingsPanelProps {
   open: boolean;
   placement?: "inline" | "right";
   portraitPlatform: PortraitPlatform;
-  projectActionError: string | null;
-  projectActionMessage: string | null;
-  projectBusyAction: "export" | "load" | null;
   onChangePortraitPlatform: (platform: PortraitPlatform) => void;
   onUpdateSongMeta: (patch: { title: string; artist: string }) => void;
   title: string;
@@ -78,8 +72,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
     lyricFontPresetId,
     lyricFontScale,
     lyricOffsetMs,
-    onBackToSetup,
-    onCreateProject,
+    onResetToDemo,
     onChangeLayoutMode,
     onChangeLyricDensity,
     onChangeLyricFontPreset,
@@ -87,13 +80,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
     onChangeCoverArtworkTemplate,
     onChangeTitleFontPreset,
     onDownloadCoverArtwork,
-    onExportProject,
     onCustomLyricFontFileChange,
     onCustomTitleFontFileChange,
     onGenerateCoverArtwork,
     onChangeLyricOffset,
     onClose,
-    onLoadProjectFile,
     onReplaceAudioFile,
     onReplaceCoverFile,
     onReplaceLyricFile,
@@ -104,9 +95,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
     open,
     placement = "right",
     portraitPlatform,
-    projectActionError,
-    projectActionMessage,
-    projectBusyAction,
     title,
     titleFontPresetId,
   } = props;
@@ -179,7 +167,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
       return;
     }
 
-    if (activeModule === "project" || activeModule === "assets" || activeModule === "cover" || activeModule === "save") {
+    if (activeModule === "assets" || activeModule === "cover") {
       setActiveSection("assets");
       return;
     }
@@ -187,10 +175,8 @@ export function SettingsPanel(props: SettingsPanelProps) {
     setActiveSection("playback");
   }, [activeModule]);
 
-  const showProjectSection = activeModule === "project";
   const showAssetFilesSection = activeModule === "assets" || activeModule === null;
   const showCoverSection = activeModule === "cover" || activeModule === null;
-  const showSaveSection = activeModule === "save";
   const showLayoutSection = activeModule === "layout" || activeModule === null;
   const showShortcutSection = activeModule === "layout" || activeModule === null;
   const showFontSection = activeModule === "lyrics" || activeModule === null;
@@ -206,12 +192,10 @@ export function SettingsPanel(props: SettingsPanelProps) {
           <div className="settings-header-copy">
             <p className="eyebrow">Workspace Panel</p>
             <h2>
-              {activeModule === "project" ? "新建 / 载入" :
-                activeModule === "assets" ? "素材管理" :
+              {activeModule === "assets" ? "素材管理" :
                 activeModule === "lyrics" ? "歌词同步与样式" :
                 activeModule === "layout" ? "画幅与布局" :
-                activeModule === "cover" ? "封面生成" :
-                activeModule === "save" ? "保存项目" : "配置面板"}
+                activeModule === "cover" ? "封面生成" : "配置面板"}
             </h2>
           </div>
           {placement === "right" ? (
@@ -383,72 +367,66 @@ export function SettingsPanel(props: SettingsPanelProps) {
               <section className="settings-group">
                 <div className="settings-group-header">
                   <span>歌词</span>
-                  <small>
-                    {layoutMode === "portrait"
-                      ? "控制同屏密度、字号和时间对齐。"
-                      : "延时微调用来对齐音频和歌词出现时机。"}
-                  </small>
+                  <small>横屏和竖屏共用字号、密度和延时设置。</small>
                 </div>
 
                 {layoutMode === "portrait" ? (
-                  <>
-                    <label className="settings-field">
-                      <span>平台适配</span>
-                      <select
-                        className="settings-select"
-                        onChange={(event) => {
-                          onChangePortraitPlatform(event.target.value as PortraitPlatform);
-                        }}
-                        value={portraitPlatform}
-                      >
-                        {portraitPlatformOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <small>
-                        {portraitPlatformOptions.find((option) => option.value === portraitPlatform)?.description}
-                      </small>
-                    </label>
-
-                    <label className="settings-field">
-                      <span>同屏歌词行数</span>
-                      <select
-                        className="settings-select"
-                        onChange={(event) => {
-                          onChangeLyricDensity(event.target.value as LyricDensity);
-                        }}
-                        value={lyricDensity}
-                      >
-                        {lyricDensityOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <small>
-                        {lyricDensityOptions.find((option) => option.value === lyricDensity)?.description}
-                      </small>
-                    </label>
-
-                    <label className="settings-field">
-                      <span>歌词字号</span>
-                      <input
-                        className="settings-range"
-                        max={140}
-                        min={70}
-                        onChange={(event) => {
-                          onChangeLyricFontScale(Number(event.target.value) / 100);
-                        }}
-                        step={1}
-                        type="range"
-                        value={Math.round(lyricFontScale * 100)}
-                      />
-                      <small>当前字号：{Math.round(lyricFontScale * 100)}%</small>
-                    </label>
-                  </>
+                  <label className="settings-field">
+                    <span>平台适配</span>
+                    <select
+                      className="settings-select"
+                      onChange={(event) => {
+                        onChangePortraitPlatform(event.target.value as PortraitPlatform);
+                      }}
+                      value={portraitPlatform}
+                    >
+                      {portraitPlatformOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <small>
+                      {portraitPlatformOptions.find((option) => option.value === portraitPlatform)?.description}
+                    </small>
+                  </label>
                 ) : null}
+
+                <label className="settings-field">
+                  <span>同屏歌词行数</span>
+                  <select
+                    className="settings-select"
+                    onChange={(event) => {
+                      onChangeLyricDensity(event.target.value as LyricDensity);
+                    }}
+                    value={lyricDensity}
+                  >
+                    {lyricDensityOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  <small>
+                    {lyricDensityOptions.find((option) => option.value === lyricDensity)?.description}
+                  </small>
+                </label>
+
+                <label className="settings-field">
+                  <span>歌词字号</span>
+                  <input
+                    className="settings-range"
+                    max={140}
+                    min={70}
+                    onChange={(event) => {
+                      onChangeLyricFontScale(Number(event.target.value) / 100);
+                    }}
+                    step={1}
+                    type="range"
+                    value={Math.round(lyricFontScale * 100)}
+                  />
+                  <small>当前字号：{Math.round(lyricFontScale * 100)}%</small>
+                </label>
 
                 <label className="settings-field">
                   <span>歌词延时 (ms)</span>
@@ -486,77 +464,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
             </>
           ) : (
             <>
-              {showProjectSection ? (
-              <section className="settings-group">
-                <div className="settings-group-header">
-                  <span>项目入口</span>
-                  <small>使用内置 Demo 项目开始，或载入之前保存的 `.amlv.zip` 项目包。</small>
-                </div>
-
-                <div className="settings-actions">
-                  <button className="icon-button settings-action accent" onClick={onCreateProject} type="button">
-                    使用 Demo 项目
-                  </button>
-                </div>
-
-                <label className="settings-field">
-                  <span>载入项目包</span>
-                  <input
-                    accept=".zip,.amlv.zip"
-                    className="file-input"
-                    disabled={projectBusyAction === "load"}
-                    onChange={(event) => {
-                      const file = event.target.files?.[0];
-
-                      if (file) {
-                        void onLoadProjectFile(file);
-                        event.target.value = "";
-                      }
-                    }}
-                    type="file"
-                  />
-                  <small>支持载入通过“保存项目”导出的单文件项目包。</small>
-                </label>
-
-                {projectActionMessage ? (
-                  <small>{projectActionMessage}</small>
-                ) : null}
-
-                {projectActionError ? (
-                  <small className="field-error">{projectActionError}</small>
-                ) : null}
-
-                <div className="settings-field-grid settings-field-grid-compact">
-                  <label className="settings-field settings-field-compact">
-                    <span>歌曲标题</span>
-                    <input
-                      className="text-input"
-                      onBlur={handleSongMetaBlur}
-                      onChange={(event) => {
-                        setTitleInput(event.target.value);
-                      }}
-                      type="text"
-                      value={titleInput}
-                    />
-                  </label>
-
-                  <label className="settings-field settings-field-compact">
-                    <span>歌手</span>
-                    <input
-                      className="text-input"
-                      onBlur={handleSongMetaBlur}
-                      onChange={(event) => {
-                        setArtistInput(event.target.value);
-                      }}
-                      type="text"
-                      value={artistInput}
-                    />
-                  </label>
-                </div>
-
-              </section>
-              ) : null}
-
               {showAssetFilesSection ? (
               <section className="settings-group">
                 <div className="settings-group-header">
@@ -645,6 +552,12 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <small>封面和背景会一起更新，不需要重新进入播放页。</small>
                   </label>
                 </div>
+
+                <div className="settings-actions">
+                  <button className="icon-button settings-action" onClick={onResetToDemo} type="button">
+                    恢复 Demo 素材与设置
+                  </button>
+                </div>
               </section>
               ) : null}
 
@@ -712,58 +625,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
                     <span>生成后会在这里预览，可直接下载。</span>
                   </div>
                 )}
-              </section>
-              ) : null}
-
-              {showSaveSection ? (
-              <section className="settings-group">
-                <div className="settings-group-header">
-                  <span>保存项目</span>
-                  <small>将当前素材、布局和关键样式参数打包成一个 `.amlv.zip` 项目文件。</small>
-                </div>
-
-                <div className="settings-field-grid settings-field-grid-compact">
-                  <div className="settings-field settings-field-compact">
-                    <span>当前项目</span>
-                    <small>{title}</small>
-                  </div>
-
-                  <div className="settings-field settings-field-compact">
-                    <span>当前歌手</span>
-                    <small>{artist}</small>
-                  </div>
-
-                  <div className="settings-field settings-field-compact">
-                    <span>当前画幅</span>
-                    <small>{layoutMode === "portrait" ? "竖屏" : "横屏"}</small>
-                  </div>
-
-                  <div className="settings-field settings-field-compact">
-                    <span>当前状态</span>
-                    <small>保存后可在“新建/载入”中继续载入编辑</small>
-                  </div>
-                </div>
-
-                <div className="settings-actions">
-                  <button
-                    className="icon-button settings-action accent"
-                    disabled={projectBusyAction === "export"}
-                    onClick={() => {
-                      void onExportProject();
-                    }}
-                    type="button"
-                  >
-                    {projectBusyAction === "export" ? "保存中..." : "导出项目"}
-                  </button>
-                </div>
-
-                {projectActionMessage ? (
-                  <small>{projectActionMessage}</small>
-                ) : null}
-
-                {projectActionError ? (
-                  <small className="field-error">{projectActionError}</small>
-                ) : null}
               </section>
               ) : null}
             </>

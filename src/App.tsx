@@ -12,22 +12,13 @@ import {
   renderCoverArtwork,
   type CoverArtworkTemplateId,
 } from "./lib/coverArtwork";
-import {
-  defaultProjectEditorState,
-  exportProjectArchive,
-  loadProjectArchive,
-  type ProjectEditorState,
-} from "./lib/projectArchive";
-
-type WorkspaceModule = "project" | "assets" | "lyrics" | "layout" | "cover" | "save";
+type WorkspaceModule = "assets" | "lyrics" | "layout" | "cover";
 
 const workspaceModules: Array<{ id: WorkspaceModule; label: string }> = [
-  { id: "project", label: "新建/载入" },
   { id: "assets", label: "素材管理" },
   { id: "lyrics", label: "歌词同步与样式" },
   { id: "layout", label: "画幅与布局" },
   { id: "cover", label: "封面生成" },
-  { id: "save", label: "保存项目" },
 ];
 
 function cleanupObjectUrls(urls: string[]) {
@@ -93,24 +84,11 @@ function readFileAsDataUrl(file: File) {
 
 function PlayerScreen(props: {
   config: SongConfig;
-  initialCustomFonts: {
-    lyric: File | null;
-    title: File | null;
-  };
-  initialEditorState: ProjectEditorState;
-  initialEditorStateVersion: number;
-  sourceFiles: {
-    audio: File | null;
-    cover: File | null;
-    lyric: File | null;
-  };
   layoutMode: LayoutMode;
   portraitPlatform: PortraitPlatform;
-  onBackToSetup: () => void;
-  onCreateProject: () => void;
+  onResetToDemo: () => void;
   onChangeLayoutMode: (mode: LayoutMode) => void;
   onChangePortraitPlatform: (platform: PortraitPlatform) => void;
-  onLoadProjectFile: (file: File) => Promise<void>;
   onReplaceAudioFile: (file: File) => void;
   onReplaceCoverFile: (file: File) => void;
   onReplaceLyricFile: (file: File) => Promise<void>;
@@ -118,16 +96,10 @@ function PlayerScreen(props: {
 }) {
   const {
     config,
-    initialCustomFonts,
-    initialEditorState,
-    initialEditorStateVersion,
-    sourceFiles,
     layoutMode,
-    onBackToSetup,
-    onCreateProject,
+    onResetToDemo,
     onChangeLayoutMode,
     onChangePortraitPlatform,
-    onLoadProjectFile,
     onReplaceAudioFile,
     onReplaceCoverFile,
     onReplaceLyricFile,
@@ -140,8 +112,6 @@ function PlayerScreen(props: {
   const [customLyricFontFamily, setCustomLyricFontFamily] = useState<string | null>(null);
   const [customTitleFontLabel, setCustomTitleFontLabel] = useState<string | null>(null);
   const [customLyricFontLabel, setCustomLyricFontLabel] = useState<string | null>(null);
-  const [customTitleFontUrl, setCustomTitleFontUrl] = useState<string | null>(null);
-  const [customLyricFontUrl, setCustomLyricFontUrl] = useState<string | null>(null);
   const [lyricDensity, setLyricDensity] = useState<LyricDensity>("medium");
   const [lyricFontScale, setLyricFontScale] = useState(1);
   const [lyricOffsetMs, setLyricOffsetMs] = useState(0);
@@ -151,12 +121,7 @@ function PlayerScreen(props: {
   const [coverArtworkTemplateId, setCoverArtworkTemplateId] =
     useState<CoverArtworkTemplateId>("xiaohongshu-square");
   const [activeWorkspaceModule, setActiveWorkspaceModule] = useState<WorkspaceModule | null>(null);
-  const [projectBusyAction, setProjectBusyAction] = useState<"export" | "load" | null>(null);
-  const [projectActionMessage, setProjectActionMessage] = useState<string | null>(null);
-  const [projectActionError, setProjectActionError] = useState<string | null>(null);
   const shellRef = useRef<HTMLElement | null>(null);
-  const customTitleFontUrlRef = useRef<string | null>(null);
-  const customLyricFontUrlRef = useRef<string | null>(null);
   const customTitleFontFaceRef = useRef<FontFace | null>(null);
   const customLyricFontFaceRef = useRef<FontFace | null>(null);
   const customTitleFontStyleRef = useRef<HTMLStyleElement | null>(null);
@@ -174,45 +139,26 @@ function PlayerScreen(props: {
     togglePlayback,
   } = useLyricVideoPlayer(config);
 
-  const adjustedCurrentTimeMs = Math.max(0, currentTimeMs + lyricOffsetMs);
+  const adjustedCurrentTimeMs = currentTimeMs - lyricOffsetMs;
   const activeTitleFontPreset =
     fontPresets.find((preset) => preset.id === titleFontPresetId) ?? defaultFontPreset;
   const activeLyricFontPreset =
     fontPresets.find((preset) => preset.id === lyricFontPresetId) ?? defaultFontPreset;
   const resolvedTitleFontFamily =
-    customTitleFontFamily ?? activeTitleFontPreset.fontFamily;
+    customTitleFontFamily
+      ? `${customTitleFontFamily}, ${activeTitleFontPreset.fontFamily}`
+      : activeTitleFontPreset.fontFamily;
   const resolvedLyricFontFamily =
-    customLyricFontFamily ?? activeLyricFontPreset.fontFamily;
-  const lyricDensityVars: Record<LyricDensity, { fontSize: string; linePadding: string }> = {
-    few: {
-      fontSize: "clamp(20px, 3.9vw, 30px)",
-      linePadding: "0.9vh",
-    },
-    medium: {
-      fontSize: "clamp(17px, 3.3vw, 26px)",
-      linePadding: "0.55vh",
-    },
-    many: {
-      fontSize: "clamp(14px, 2.7vw, 22px)",
-      linePadding: "0.28vh",
-    },
-  };
-  const activeLyricDensity = lyricDensityVars[lyricDensity];
+    customLyricFontFamily
+      ? `${customLyricFontFamily}, ${activeLyricFontPreset.fontFamily}`
+      : activeLyricFontPreset.fontFamily;
+  const lyricDensityScale = { few: 1.16, medium: 1, many: 0.84 }[lyricDensity];
   const isPortrait = layoutMode === "portrait";
   const isCompactPortrait = isPortrait && portraitPlatform !== "default";
-
-  useEffect(() => {
-    customTitleFontUrlRef.current = customTitleFontUrl;
-  }, [customTitleFontUrl]);
-
-  useEffect(() => {
-    customLyricFontUrlRef.current = customLyricFontUrl;
-  }, [customLyricFontUrl]);
 
   const cleanupCustomFont = useCallback((target: "title" | "lyric") => {
     const currentFontFaceRef = target === "title" ? customTitleFontFaceRef : customLyricFontFaceRef;
     const currentStyleRef = target === "title" ? customTitleFontStyleRef : customLyricFontStyleRef;
-    const currentUrl = target === "title" ? customTitleFontUrlRef.current : customLyricFontUrlRef.current;
 
     if (currentFontFaceRef.current) {
       document.fonts.delete(currentFontFaceRef.current);
@@ -222,20 +168,12 @@ function PlayerScreen(props: {
     currentStyleRef.current?.remove();
     currentStyleRef.current = null;
 
-    if (currentUrl) {
-      URL.revokeObjectURL(currentUrl);
-    }
-
     if (target === "title") {
-      customTitleFontUrlRef.current = null;
       setCustomTitleFontFamily(null);
       setCustomTitleFontLabel(null);
-      setCustomTitleFontUrl(null);
     } else {
-      customLyricFontUrlRef.current = null;
       setCustomLyricFontFamily(null);
       setCustomLyricFontLabel(null);
-      setCustomLyricFontUrl(null);
     }
   }, []);
 
@@ -243,8 +181,6 @@ function PlayerScreen(props: {
     file: File | null,
     target: "title" | "lyric",
   ) => {
-    const fallbackStack =
-      target === "title" ? activeTitleFontPreset.fontFamily : activeLyricFontPreset.fontFamily;
     const currentFontFaceRef = target === "title" ? customTitleFontFaceRef : customLyricFontFaceRef;
     const currentStyleRef = target === "title" ? customTitleFontStyleRef : customLyricFontStyleRef;
     const requestVersion = ++fontLoadVersionRef.current[target];
@@ -257,8 +193,10 @@ function PlayerScreen(props: {
     cleanupCustomFont(target);
 
     const familyName = `UploadedFont-${target}-${Date.now()}`;
-    const nextFontUrl = URL.createObjectURL(file);
     const fontDataUrl = await readFileAsDataUrl(file);
+    if (fontLoadVersionRef.current[target] !== requestVersion) {
+      return;
+    }
     const fontSource = buildFontSource(fontDataUrl, file.name);
     const styleElement = document.createElement("style");
 
@@ -278,41 +216,34 @@ function PlayerScreen(props: {
       await font.load();
     } catch (error) {
       styleElement.remove();
-      currentStyleRef.current = null;
-      URL.revokeObjectURL(nextFontUrl);
+      if (currentStyleRef.current === styleElement) {
+        currentStyleRef.current = null;
+      }
       throw error;
     }
 
     if (fontLoadVersionRef.current[target] !== requestVersion) {
       styleElement.remove();
-      currentStyleRef.current = null;
-      URL.revokeObjectURL(nextFontUrl);
       return;
     }
 
     document.fonts.add(font);
     currentFontFaceRef.current = font;
-    const resolvedFamily = `"${familyName}", ${fallbackStack}`;
+    const resolvedFamily = `"${familyName}"`;
 
     if (target === "title") {
-      customTitleFontUrlRef.current = nextFontUrl;
       setCustomTitleFontFamily(resolvedFamily);
       setCustomTitleFontLabel(file.name);
-      setCustomTitleFontUrl(nextFontUrl);
     } else {
-      customLyricFontUrlRef.current = nextFontUrl;
       setCustomLyricFontFamily(resolvedFamily);
       setCustomLyricFontLabel(file.name);
-      setCustomLyricFontUrl(nextFontUrl);
     }
-  }, [
-    activeLyricFontPreset.fontFamily,
-    activeTitleFontPreset.fontFamily,
-    cleanupCustomFont,
-  ]);
+  }, [cleanupCustomFont]);
 
   useEffect(() => {
     return () => {
+      fontLoadVersionRef.current.title += 1;
+      fontLoadVersionRef.current.lyric += 1;
       cleanupCustomFont("title");
       cleanupCustomFont("lyric");
     };
@@ -326,39 +257,6 @@ function PlayerScreen(props: {
     setCoverArtworkPreviewUrl(null);
     setCoverArtworkError(null);
   }, [config.artist, config.coverPath, config.title, coverArtworkTemplateId, resolvedTitleFontFamily]);
-
-  useEffect(() => {
-    setTitleFontPresetId(initialEditorState.titleFontPresetId);
-    setLyricFontPresetId(initialEditorState.lyricFontPresetId);
-    setLyricDensity(initialEditorState.lyricDensity);
-    setLyricFontScale(initialEditorState.lyricFontScale);
-    setLyricOffsetMs(initialEditorState.lyricOffsetMs);
-    setCoverArtworkTemplateId(initialEditorState.coverArtworkTemplateId);
-    onChangeLayoutMode(initialEditorState.layoutMode);
-    onChangePortraitPlatform(initialEditorState.portraitPlatform);
-    setProjectActionError(null);
-    setProjectActionMessage(null);
-    setActiveWorkspaceModule(null);
-
-    void handleCustomFontFileChange(null, "title");
-    void handleCustomFontFileChange(null, "lyric");
-
-    if (initialCustomFonts.title) {
-      void handleCustomFontFileChange(initialCustomFonts.title, "title");
-    }
-
-    if (initialCustomFonts.lyric) {
-      void handleCustomFontFileChange(initialCustomFonts.lyric, "lyric");
-    }
-  }, [
-    handleCustomFontFileChange,
-    initialCustomFonts.lyric,
-    initialCustomFonts.title,
-    initialEditorState,
-    initialEditorStateVersion,
-    onChangeLayoutMode,
-    onChangePortraitPlatform,
-  ]);
 
   const handleToggleFullscreen = useCallback(async () => {
     if (document.fullscreenElement) {
@@ -443,93 +341,6 @@ function PlayerScreen(props: {
     link.click();
   }, [config.artist, config.title, coverArtworkPreviewUrl, coverArtworkTemplateId]);
 
-  const handleExportProject = useCallback(async () => {
-    setProjectBusyAction("export");
-    setProjectActionError(null);
-    setProjectActionMessage(null);
-
-    try {
-      const titleFontFile = customTitleFontUrl && customTitleFontLabel
-        ? new File(
-          [await fetch(customTitleFontUrl).then(async (response) => response.blob())],
-          customTitleFontLabel,
-        )
-        : null;
-      const lyricFontFile = customLyricFontUrl && customLyricFontLabel
-        ? new File(
-          [await fetch(customLyricFontUrl).then(async (response) => response.blob())],
-          customLyricFontLabel,
-        )
-        : null;
-      const coverPreviewBlob = coverArtworkPreviewUrl
-        ? await fetch(coverArtworkPreviewUrl).then(async (response) => response.blob())
-        : null;
-      const { blob, fileName } = await exportProjectArchive({
-        config,
-        customFonts: {
-          lyric: lyricFontFile,
-          title: titleFontFile,
-        },
-        sourceFiles,
-        settings: {
-          coverArtworkTemplateId,
-          layoutMode,
-          lyricDensity,
-          lyricFontPresetId,
-          lyricFontScale,
-          lyricOffsetMs,
-          portraitPlatform,
-          titleFontPresetId,
-        },
-        sourceCoverPreview: coverPreviewBlob,
-      });
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fileName;
-      link.click();
-      URL.revokeObjectURL(url);
-      setProjectActionMessage("项目已导出为 .amlv.zip。");
-    } catch (error) {
-      setProjectActionError(error instanceof Error ? error.message : "保存项目失败。");
-    } finally {
-      setProjectBusyAction(null);
-    }
-  }, [
-    config,
-    coverArtworkPreviewUrl,
-    coverArtworkTemplateId,
-    customLyricFontLabel,
-    customLyricFontUrl,
-    customTitleFontLabel,
-    customTitleFontUrl,
-    layoutMode,
-    lyricDensity,
-    lyricFontPresetId,
-    lyricFontScale,
-    lyricOffsetMs,
-    portraitPlatform,
-    sourceFiles,
-    titleFontPresetId,
-  ]);
-
-  const handleLoadProject = useCallback(async (file: File) => {
-    setProjectBusyAction("load");
-    setProjectActionError(null);
-    setProjectActionMessage(null);
-
-    try {
-      await onLoadProjectFile(file);
-      setProjectActionMessage("项目已载入，可以继续编辑。");
-      setActiveWorkspaceModule(null);
-    } catch (error) {
-      setProjectActionError(error instanceof Error ? error.message : "载入项目失败。");
-    } finally {
-      setProjectBusyAction(null);
-    }
-  }, [onLoadProjectFile]);
-
   return (
     <main
       className={`app-shell ${isPortrait ? "app-shell-portrait app-shell-portrait-platform-" + portraitPlatform : ""} ${isCompactPortrait ? "app-shell-portrait-compact" : ""}`}
@@ -539,9 +350,8 @@ function PlayerScreen(props: {
           fontFamily: resolvedLyricFontFamily,
           ["--title-font-family" as "--title-font-family"]: resolvedTitleFontFamily,
           ["--lyric-font-family" as "--lyric-font-family"]: resolvedLyricFontFamily,
-          ["--portrait-lyric-font-size" as "--portrait-lyric-font-size"]: activeLyricDensity.fontSize,
-          ["--portrait-lyric-line-padding" as "--portrait-lyric-line-padding"]: activeLyricDensity.linePadding,
-          ["--portrait-lyric-font-scale" as "--portrait-lyric-font-scale"]: lyricFontScale.toString(),
+          ["--lyric-density-scale" as "--lyric-density-scale"]: lyricDensityScale,
+          ["--lyric-font-scale" as "--lyric-font-scale"]: lyricFontScale,
         } as CSSProperties
       }
     >
@@ -599,8 +409,7 @@ function PlayerScreen(props: {
               lyricFontPresetId={lyricFontPresetId}
               lyricFontScale={lyricFontScale}
               lyricOffsetMs={lyricOffsetMs}
-              onBackToSetup={onBackToSetup}
-              onCreateProject={onCreateProject}
+              onResetToDemo={onResetToDemo}
               onChangeLayoutMode={onChangeLayoutMode}
               onChangePortraitPlatform={onChangePortraitPlatform}
               onChangeLyricDensity={setLyricDensity}
@@ -609,7 +418,6 @@ function PlayerScreen(props: {
               onChangeTitleFontPreset={setTitleFontPresetId}
               onChangeCoverArtworkTemplate={setCoverArtworkTemplateId}
               onDownloadCoverArtwork={handleDownloadCoverArtwork}
-              onExportProject={handleExportProject}
               onCustomLyricFontFileChange={(file) => {
                 void handleCustomFontFileChange(file, "lyric");
               }}
@@ -623,7 +431,6 @@ function PlayerScreen(props: {
               onClose={() => {
                 setActiveWorkspaceModule(null);
               }}
-              onLoadProjectFile={handleLoadProject}
               onReplaceAudioFile={onReplaceAudioFile}
               onReplaceCoverFile={onReplaceCoverFile}
               onReplaceLyricFile={onReplaceLyricFile}
@@ -635,9 +442,6 @@ function PlayerScreen(props: {
               open
               placement="inline"
               portraitPlatform={portraitPlatform}
-              projectActionError={projectActionError}
-              projectActionMessage={projectActionMessage}
-              projectBusyAction={projectBusyAction}
               title={config.title}
               titleFontPresetId={titleFontPresetId}
             />
@@ -669,67 +473,36 @@ function PlayerScreen(props: {
       <section className={`content-shell content-shell-workspace ${isPortrait ? "content-shell-portrait" : ""} ${isCompactPortrait ? "content-shell-portrait-square" : ""}`}>
         <div className="lyrics-panel">
           <div className="stage-grid">
-            {isPortrait ? (
-              <>
-                <div className="stage-top">
-                  <aside className="cover-panel">
-                    <div className="cover-card">
-                      <img alt={`${config.title} cover`} className="cover-art" src={config.coverPath} />
-                    </div>
-                  </aside>
-
-                  <div className="playback-copy stage-copy">
-                    <p className="eyebrow">Now Playing</p>
-                    <h1>{config.title}</h1>
-                    <p className="artist">{config.artist}</p>
-                  </div>
+            <div className="stage-top">
+              <aside className="cover-panel">
+                <div className="cover-card">
+                  <img alt={`${config.title} cover`} className="cover-art" src={config.coverPath} />
                 </div>
-
-                <div className="stage-lyrics">
-                  <div className="lyrics-frame">
-                    <LyricPlayer
-                      alignAnchor="center"
-                      alignPosition={0.5}
-                      currentTime={adjustedCurrentTimeMs}
-                      enableBlur
-                      enableScale
-                      enableSpring
-                      key={resolvedLyricFontFamily}
-                      lyricLines={lyrics}
-                      playing={isPlaying}
-                      style={{
-                        fontFamily: resolvedLyricFontFamily,
-                      }}
-                    />
-                  </div>
+              </aside>
+              {isPortrait ? (
+                <div className="playback-copy stage-copy">
+                  <p className="eyebrow">Now Playing</p>
+                  <h1>{config.title}</h1>
+                  <p className="artist">{config.artist}</p>
                 </div>
-              </>
-            ) : (
-              <>
-                <aside className="cover-panel">
-                  <div className="cover-card">
-                    <img alt={`${config.title} cover`} className="cover-art" src={config.coverPath} />
-                  </div>
-                </aside>
+              ) : null}
+            </div>
 
-                <div className="lyrics-frame">
-                  <LyricPlayer
-                    alignAnchor="center"
-                    alignPosition={0.5}
-                    currentTime={adjustedCurrentTimeMs}
-                    enableBlur
-                    enableScale
-                    enableSpring
-                    key={resolvedLyricFontFamily}
-                    lyricLines={lyrics}
-                    playing={isPlaying}
-                    style={{
-                      fontFamily: resolvedLyricFontFamily,
-                    }}
-                  />
-                </div>
-              </>
-            )}
+            <div className="stage-lyrics">
+              <div className="lyrics-frame">
+                <LyricPlayer
+                  alignAnchor="center"
+                  alignPosition={0.5}
+                  currentTime={adjustedCurrentTimeMs}
+                  enableBlur
+                  enableScale
+                  enableSpring
+                  key={resolvedLyricFontFamily}
+                  lyricLines={lyrics}
+                  playing={isPlaying}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
@@ -749,197 +522,70 @@ function PlayerScreen(props: {
 }
 
 export default function App() {
-  const [activeConfig, setActiveConfig] = useState<SongConfig | null>(songConfig);
+  const [activeConfig, setActiveConfig] = useState(songConfig);
   const [generatedUrls, setGeneratedUrls] = useState<string[]>([]);
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>(defaultProjectEditorState.layoutMode);
-  const [portraitPlatform, setPortraitPlatform] = useState<PortraitPlatform>(defaultProjectEditorState.portraitPlatform);
-  const [initialEditorState, setInitialEditorState] = useState<ProjectEditorState>(defaultProjectEditorState);
-  const [initialEditorStateVersion, setInitialEditorStateVersion] = useState(0);
-  const [initialCustomFonts, setInitialCustomFonts] = useState<{ lyric: File | null; title: File | null }>({
-    lyric: null,
-    title: null,
-  });
-  const [sourceFiles, setSourceFiles] = useState<{
-    audio: File | null;
-    cover: File | null;
-    lyric: File | null;
-  }>({
-    audio: null,
-    cover: null,
-    lyric: null,
-  });
+  const committedUrlsRef = useRef<string[]>([]);
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>("landscape");
+  const [portraitPlatform, setPortraitPlatform] = useState<PortraitPlatform>("default");
+  const [demoResetVersion, setDemoResetVersion] = useState(0);
 
   useEffect(() => {
-    return () => {
-      cleanupObjectUrls(generatedUrls);
-    };
+    const currentUrls = new Set(generatedUrls);
+    cleanupObjectUrls(committedUrlsRef.current.filter((url) => !currentUrls.has(url)));
+    committedUrlsRef.current = generatedUrls;
   }, [generatedUrls]);
 
-  const resetEditorState = (nextEditorState: ProjectEditorState = defaultProjectEditorState) => {
-    setInitialEditorState(nextEditorState);
-    setInitialCustomFonts({
-      lyric: null,
-      title: null,
-    });
-    setSourceFiles({
-      audio: null,
-      cover: null,
-      lyric: null,
-    });
-    setLayoutMode(nextEditorState.layoutMode);
-    setPortraitPlatform(nextEditorState.portraitPlatform);
-    setInitialEditorStateVersion((current) => current + 1);
-  };
+  useEffect(() => {
+    return () => cleanupObjectUrls(committedUrlsRef.current);
+  }, []);
 
-  const handleStartDemo = () => {
-    cleanupObjectUrls(generatedUrls);
+  const handleResetToDemo = () => {
     setGeneratedUrls([]);
     setActiveConfig(songConfig);
-    resetEditorState();
-  };
-
-  const handleStartWithConfig = (config: SongConfig, objectUrls: string[]) => {
-    cleanupObjectUrls(generatedUrls);
-    setGeneratedUrls(objectUrls);
-    setActiveConfig(config);
-  };
-
-  const handleBackToSetup = () => {
-    cleanupObjectUrls(generatedUrls);
-    setGeneratedUrls([]);
-    setActiveConfig(songConfig);
-    resetEditorState();
-  };
-
-  const handleCreateProject = () => {
-    handleBackToSetup();
+    setLayoutMode("landscape");
+    setPortraitPlatform("default");
+    setDemoResetVersion((current) => current + 1);
   };
 
   const handleUpdateSongMeta = (patch: Pick<SongConfig, "title" | "artist">) => {
-    setActiveConfig((current) => {
-      if (!current) {
-        return current;
-      }
-
-      return {
-        ...current,
-        ...patch,
-      };
-    });
+    setActiveConfig((current) => ({ ...current, ...patch }));
   };
 
   const handleReplaceAudioFile = (file: File) => {
-    if (!activeConfig) {
-      return;
-    }
-
     const previousAudioPath = activeConfig.audioPath;
     const nextAudioPath = URL.createObjectURL(file);
 
-    setGeneratedUrls((current) => {
-      if (current.includes(previousAudioPath)) {
-        URL.revokeObjectURL(previousAudioPath);
-      }
-
-      return replaceManagedUrl(current, previousAudioPath, nextAudioPath);
-    });
-
-    setActiveConfig((current) => {
-      if (!current) {
-        return current;
-      }
-
-      return {
-        ...current,
-        audioPath: nextAudioPath,
-      };
-    });
-    setSourceFiles((current) => ({
-      ...current,
-      audio: file,
-    }));
+    setGeneratedUrls((current) => replaceManagedUrl(current, previousAudioPath, nextAudioPath));
+    setActiveConfig((current) => ({ ...current, audioPath: nextAudioPath }));
   };
 
   const handleReplaceCoverFile = (file: File) => {
-    if (!activeConfig) {
-      return;
-    }
-
     const previousCoverPath = activeConfig.coverPath;
     const nextCoverPath = URL.createObjectURL(file);
 
-    setGeneratedUrls((current) => {
-      if (current.includes(previousCoverPath)) {
-        URL.revokeObjectURL(previousCoverPath);
-      }
-
-      return replaceManagedUrl(current, previousCoverPath, nextCoverPath);
-    });
-
-    setActiveConfig((current) => {
-      if (!current) {
-        return current;
-      }
-
-      return {
-        ...current,
-        coverPath: nextCoverPath,
-      };
-    });
-    setSourceFiles((current) => ({
-      ...current,
-      cover: file,
-    }));
+    setGeneratedUrls((current) => replaceManagedUrl(current, previousCoverPath, nextCoverPath));
+    setActiveConfig((current) => ({ ...current, coverPath: nextCoverPath }));
   };
 
   const handleReplaceLyricFile = async (file: File) => {
     const lyricText = await file.text();
 
-    setActiveConfig((current) => {
-      if (!current) {
-        return current;
-      }
-
-      return {
-        ...current,
-        lyricFileName: file.name,
-        lyricPath: undefined,
-        lyricText,
-      };
-    });
-    setSourceFiles((current) => ({
+    setActiveConfig((current) => ({
       ...current,
-      lyric: file,
+      lyricFileName: file.name,
+      lyricPath: undefined,
+      lyricText,
     }));
-  };
-
-  const handleLoadProjectFile = async (file: File) => {
-    const loadedProject = await loadProjectArchive(file);
-
-    cleanupObjectUrls(generatedUrls);
-    setGeneratedUrls(loadedProject.managedUrls);
-    setActiveConfig(loadedProject.config);
-    setInitialEditorState(loadedProject.settings);
-    setInitialCustomFonts(loadedProject.customFonts);
-    setSourceFiles(loadedProject.sourceFiles);
-    setLayoutMode(loadedProject.settings.layoutMode);
-    setPortraitPlatform(loadedProject.settings.portraitPlatform);
-    setInitialEditorStateVersion((current) => current + 1);
   };
 
   return (
     <PlayerScreen
-      config={activeConfig ?? songConfig}
-      initialCustomFonts={initialCustomFonts}
-      initialEditorState={initialEditorState}
-      initialEditorStateVersion={initialEditorStateVersion}
-      sourceFiles={sourceFiles}
+      key={demoResetVersion}
+      config={activeConfig}
       layoutMode={layoutMode}
-      onBackToSetup={handleBackToSetup}
-      onCreateProject={handleCreateProject}
+      onResetToDemo={handleResetToDemo}
       onChangeLayoutMode={setLayoutMode}
       onChangePortraitPlatform={setPortraitPlatform}
-      onLoadProjectFile={handleLoadProjectFile}
       onReplaceAudioFile={handleReplaceAudioFile}
       onReplaceCoverFile={handleReplaceCoverFile}
       onReplaceLyricFile={handleReplaceLyricFile}

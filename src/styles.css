@@ -1107,15 +1107,16 @@ small {
 }
 
 .lyrics-frame > div {
+  --amll-lyric-player-font-size: calc(
+    var(--lyric-base-font-size, max(min(6vh, 8vw), 12px)) *
+    var(--lyric-density-scale, 1) * var(--lyric-font-scale, 1)
+  );
   height: 100%;
   font-family: var(--lyric-font-family) !important;
 }
 
 .app-shell-portrait .lyrics-frame > div {
-  --amll-lyric-player-font-size: calc(
-    var(--portrait-lyric-font-size, clamp(18px, 3.6vw, 28px)) *
-    var(--portrait-lyric-font-scale, 1)
-  );
+  --lyric-base-font-size: clamp(17px, 3.3vw, 26px);
   width: calc(100% + 18px);
   margin: 0 !important;
   padding: 0 !important;
@@ -1145,10 +1146,7 @@ small {
 }
 
 .app-shell-portrait-compact .lyrics-frame > div {
-  --amll-lyric-player-font-size: calc(
-    clamp(16px, 2.8vw, 24px) *
-    var(--portrait-lyric-font-scale, 1)
-  );
+  --lyric-base-font-size: clamp(16px, 2.8vw, 24px);
   width: 100%;
   transform: none;
 }
@@ -1158,8 +1156,8 @@ small {
 }
 
 .app-shell-portrait .lyrics-frame > div > div {
-  padding-top: var(--portrait-lyric-line-padding, 0.8vh) !important;
-  padding-bottom: var(--portrait-lyric-line-padding, 0.8vh) !important;
+  padding-top: calc(0.55vh * var(--lyric-density-scale, 1)) !important;
+  padding-bottom: calc(0.55vh * var(--lyric-density-scale, 1)) !important;
 }
 
 .playback-dock {
