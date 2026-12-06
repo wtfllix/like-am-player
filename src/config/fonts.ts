@@ -34,6 +34,12 @@ export const fontPresets: FontPreset[] = [
     fontFamily:
       '"PingFang SC", "Helvetica Neue", "Microsoft YaHei UI", sans-serif',
   },
+  {
+    id: "pingfang-embedded",
+    label: "苹方 Bold（内置）",
+    description: "项目内置字体，适合标题和强调文字。",
+    fontFamily: '"LikeAmPingFangBold", "PingFang SC", sans-serif',
+  },
 ];
 
 export const defaultFontPreset = fontPresets[0];

@@ -530,6 +530,24 @@ export default function App() {
   const [demoResetVersion, setDemoResetVersion] = useState(0);
 
   useEffect(() => {
+    const styleElement = document.createElement("style");
+    styleElement.textContent = `
+      @font-face {
+        font-family: "LikeAmPingFangBold";
+        src: url("${import.meta.env.BASE_URL}fonts/PingFang-Bold.woff2") format("woff2");
+        font-display: swap;
+        font-weight: 700;
+        font-style: normal;
+      }
+    `;
+    document.head.appendChild(styleElement);
+
+    return () => {
+      styleElement.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     const currentUrls = new Set(generatedUrls);
     cleanupObjectUrls(committedUrlsRef.current.filter((url) => !currentUrls.has(url)));
     committedUrlsRef.current = generatedUrls;
